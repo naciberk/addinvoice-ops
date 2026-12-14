@@ -212,6 +212,28 @@ async function loadSettings() {
   }
 }
 
+
+/** Verilen anahtarlar için değerler: önce ana uygulamanın .env'i, sonra System Settings'te ETKİN olan satırlar (AI-model kontrolü için). */
+async function loadKeys(keys) {
+  const vals = {}
+  for (const k of keys) if (MAIN_ENV[k] !== undefined) vals[k] = MAIN_ENV[k]
+  try {
+    const { Client } = requireOps("pg")
+    const url = (MAIN_ENV.DATABASE_URL || "").replace(":6432", ":5432").replace(/\?.*$/, "")
+    const c = new Client({ connectionString: url, connectionTimeoutMillis: 4000, query_timeout: 4000 })
+    await c.connect()
+    const r = await c.query("select key, value, test_value, is_secret, enabled, active_mode from system_settings where key = any($1)", [keys])
+    await c.end()
+    for (const row of r.rows) {
+      if (!row.enabled) { continue }
+      const raw = row.active_mode === "TEST" ? row.test_value : row.value
+      if (!raw) continue
+      try { vals[row.key] = row.is_secret ? decryptSecret(raw) : raw } catch {}
+    }
+  } catch {}
+  return vals
+}
+
 // ── Gönderim ─────────────────────────────────────────────────────────────────
 const toE164 = (p) => { const d = String(p).replace(/[\s-]/g, ""); return d.startsWith("+") ? d : /^\d{8}$/.test(d) ? "+45" + d : d }
 const DRY = process.env.WATCHDOG_DRYRUN === "1"
@@ -316,6 +338,16 @@ async function main() {
     return
   }
 
+  const AI = (process.argv.find((a) => a.startsWith("--ai-check=")) ?? "").split("=")[1]
+  if (AI) { // elle deneme: "print" (yalnız ekrana) | "report" (e-posta gönder) — durumu değiştirmez
+    try {
+      const ai = await import("./ai-model-check.mjs")
+      const r = await ai.sendNow({ sendEmail: (to, subject, lines, html) => sendEmail(v, to, subject, lines, html), loadKeys, fallbackTo: emailTo, mode: AI })
+      if (r.printed) console.log(r.printed.join("\n")); else console.log(JSON.stringify({ ok: true, ...r }))
+    } catch (e) { console.log(JSON.stringify({ ok: false, error: String(e.message).slice(0, 300) })) }
+    return
+  }
+
   if (TEST) {
     const res = {}
     try { await sendEmail(v, emailTo, "TEST — izleyici uyarı kanalı", ["Bu bir deneme mesajıdır; sistemde sorun yok.", `Kaynak ayarlar: ${settings.source}`, `Zaman: ${new Date(now).toISOString()}`]); res.email = "gönderildi → " + emailTo } catch (e) { res.email = "HATA: " + e.message }
@@ -393,6 +425,11 @@ async function main() {
     const r = await bn.tick({ sendEmail: (to, subject, lines, html) => sendEmail(v, to, subject, lines, html), now: new Date(now) })
     if (r.log) console.log(r.log)
   } catch (e) { console.error("backup-notify hata:", String(e.message).slice(0, 200)) }
+  try { // AI-model kontrolü (günlük özet yedek özetinden 10 dk sonra + 6 saatte bir sessiz kontrol/anlık uyarı)
+    const ai = await import("./ai-model-check.mjs")
+    const r = await ai.tick({ sendEmail: (to, subject, lines, html) => sendEmail(v, to, subject, lines, html), loadKeys, fallbackTo: emailTo, now: new Date(now) })
+    if (r.log) console.log(r.log)
+  } catch (e) { console.error("ai-model-check hata:", String(e.message).slice(0, 200)) }
   const bad = all.filter((c) => !c.ok)
   console.log(`${new Date(now).toISOString()} ok=${all.length - bad.length}/${all.length}${bad.length ? " FAIL: " + bad.map((c) => `${c.key}(${c.failCount})`).join(",") : ""}${state.lastError ? " ERR: " + state.lastError : ""}`)
 }
