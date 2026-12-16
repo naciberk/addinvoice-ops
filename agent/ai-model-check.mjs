@@ -27,7 +27,8 @@ const HOUR = 3600_000
 
 /** Sistemin kullandığı modeller. `def` = uygulamadaki varsayılan (ayar boşsa kullanılan). */
 export const TARGETS = [
-  { id: "scan-openai", label: "Bilag-scanning — OpenAI (birincil)", provider: "openai", modelKey: "OPENAI_MODEL_NAME", keyKey: "OPENAI_API_KEY", def: "gpt-4o-mini" },
+  { id: "scan-anthropic", label: "Bilag-scanning — Claude (birincil)", provider: "anthropic", modelKey: "ANTHROPIC_MODEL_NAME", keyKey: "ANTHROPIC_API_KEY", def: "claude-haiku-5-5" },
+  { id: "scan-openai", label: "Bilag-scanning — OpenAI (ikincil)", provider: "openai", modelKey: "OPENAI_MODEL_NAME", keyKey: "OPENAI_API_KEY", def: "gpt-4o-mini" },
   { id: "scan-google", label: "Bilag-scanning — Google (yedek)", provider: "google", modelKey: "GOOGLE_MODEL_NAME", keyKey: "GOOGLE_API_KEY", def: "gemini-2.5-flash" },
   { id: "scan-mistral", label: "Bilag-scanning — Mistral (yedek)", provider: "mistral", modelKey: "MISTRAL_MODEL_NAME", keyKey: "MISTRAL_API_KEY", def: "mistral-medium-latest" },
   { id: "luca-gemini", label: "Luca sohbet — Gemini", provider: "google", modelKey: "LUCA_GEMINI_MODEL", keyKey: "GOOGLE_API_KEY", def: "gemini-2.5-flash" },
@@ -37,8 +38,8 @@ export const TARGETS = [
 /** watchdog.mjs'in sistem ayarlarından okuyacağı anahtarlar. */
 export const SETTING_KEYS = [...new Set(TARGETS.flatMap((t) => [t.modelKey, t.keyKey]))]
 
-const BASE = { openai: "https://api.openai.com/v1", mistral: "https://api.mistral.ai/v1", groq: "https://api.groq.com/openai/v1", google: "https://generativelanguage.googleapis.com/v1beta" }
-const PROVIDER_NAME = { openai: "OpenAI", google: "Google Gemini", mistral: "Mistral", groq: "Groq" }
+const BASE = { openai: "https://api.openai.com/v1", mistral: "https://api.mistral.ai/v1", groq: "https://api.groq.com/openai/v1", google: "https://generativelanguage.googleapis.com/v1beta", anthropic: "https://api.anthropic.com/v1" }
+const PROVIDER_NAME = { openai: "OpenAI", google: "Google Gemini", mistral: "Mistral", groq: "Groq", anthropic: "Anthropic Claude" }
 
 const readJson = (f, d = null) => { try { return JSON.parse(fs.readFileSync(f, "utf8")) } catch { return d } }
 function writeJson(f, obj) {
@@ -67,6 +68,10 @@ export async function probe(provider, apiKey, model) {
       url = `${BASE.google}/models/${encodeURIComponent(model)}:generateContent`
       headers = { "content-type": "application/json", "x-goog-api-key": apiKey }
       body = { contents: [{ parts: [{ text: "ping" }] }], generationConfig: { maxOutputTokens: 16 } }
+    } else if (provider === "anthropic") {
+      url = `${BASE.anthropic}/messages`
+      headers = { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" }
+      body = { model, max_tokens: 8, messages: [{ role: "user", content: "ping" }] }
     } else {
       url = `${BASE[provider]}/chat/completions`
       headers = { "content-type": "application/json", authorization: `Bearer ${apiKey}` }
@@ -108,7 +113,9 @@ async function listModels(provider, apiKey) {
       }
       return out
     }
-    const r = await fetch(`${BASE[provider]}/models`, { headers: { authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(20_000) })
+    const r = provider === "anthropic"
+      ? await fetch(`${BASE.anthropic}/models?limit=100`, { headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }, signal: AbortSignal.timeout(20_000) })
+      : await fetch(`${BASE[provider]}/models`, { headers: { authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(20_000) })
     if (!r.ok) return null
     const j = await r.json()
     return (j.data ?? []).map((m) => String(m.id))
@@ -134,6 +141,11 @@ function candidates(provider, current, ids) {
     const own = ids.filter((i) => i === `mistral-${tier}-latest`)
     return own.length ? own : top(ids.filter((i) => /^mistral-(small|medium|large)-latest$/.test(i)))
   }
+  if (provider === "anthropic") {
+    const tier = /sonnet/.test(cur) ? "sonnet" : /opus/.test(cur) ? "opus" : "haiku"
+    const v = (id) => { const m = String(id).match(/^claude-\w+-(\d+)(?:-(\d+))?$/); return m ? Number(m[1]) + Number(m[2] ?? 0) / 100 : 0 }
+    return top(ids.filter((i) => new RegExp(`^claude-${tier}-\\d+(-\\d+)?$`).test(i)).sort((a, b) => v(b) - v(a)))
+  }
   if (provider === "groq") {
     return top(ids.filter((i) => /(gpt-oss|llama-3\.3|llama-4)/.test(i) && !/guard|whisper|tts|distil/.test(i)).sort((a, b) => (/gpt-oss/.test(a) ? 0 : 1) - (/gpt-oss/.test(b) ? 0 : 1) || b.localeCompare(a)))
   }
@@ -157,7 +169,7 @@ export async function runCheck(vals) {
       const ids = listCache.get(ck)
       if (ids) {
         r.suggestions = candidates(t.provider, model, ids)
-        r.inList = t.provider === "openai" || t.provider === "google" || t.provider === "groq" || t.provider === "mistral" ? ids.includes(model) : null
+        r.inList = t.provider === "openai" || t.provider === "google" || t.provider === "groq" || t.provider === "mistral" || t.provider === "anthropic" ? ids.includes(model) : null
         if (p.status === "ok") r.newer = r.suggestions.filter((s) => s !== model && ver(s) > ver(model)).slice(0, 1)
       }
     }
