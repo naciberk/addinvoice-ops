@@ -53,6 +53,9 @@ const nowIso = () => new Date().toISOString()
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,62}$/
+// Listede gösterilmeyen ve çağrılamayan worker'lar (kodu ana uygulamada durur). bank-psd2-sync: Enable Banking rafta (23 Kas 2026),
+// PSD2 canlıya çıkarsa bu satır kaldırılıp worker zamanlanır.
+const HIDDEN_WORKERS = new Set(["bank-psd2-sync"])
 
 // ══ Ana uygulamanın ortamı ═══════════════════════════════════════════════════
 export function readAppEnv() {
@@ -77,7 +80,6 @@ export const WORKER_INFO = {
   "accountant-billing-snapshot-worker": "Günlük: her muhasebecinin o günkü yönetilen müşteri sayısını kaydeder; fatura ayın en yüksek günlük sayısına göre kesilir (fatura öncesi müşteri çıkarıp ekleyerek düşürmeyi engeller).",
   "ai-usage-overage-worker": "Günlük: kendi Stripe aboneliği olan müşterilerin birikmiş AI (banka ekstresi okuma) maliyeti eşiği geçince bir sonraki aboneliklerine ek ücret ekler.",
   "audit-log-retention-worker": "Denetim kaydı saklama süresi: önemsiz kayıtlar 12 ay, güvenlik/hesap bütünlüğü kayıtları 24 ay sonra silinir (Datatilsynet rehberine göre).",
-  "bank-psd2-sync": "PSD2 (Enable Banking) banka bağlantılarını periyodik senkronize eder. Şu an PSD2 rafta; zamanlanmaması normal.",
   "bank-worker": "Yüklenen banka ekstrelerini (PDF/OCR) işler, saldo kontrolü yapar ve sonucu bildirir. Aboneliği bitmiş şirketlerin işleri bekletilir.",
   "cvr-monitor-worker": "Ayda bir: CVR-registerini kontrol edip firma bilgilerini günceller, kapanmış (ophørt) firmaları tespit eder (Sundhedstjek uyarıları).",
   "cvr-supplier-worker": "Kuyruk: bilag'dan AI'ın okuduğu CVR numarasına göre tedarikçi kaydını (leverandør) otomatik oluşturur.",
@@ -133,7 +135,7 @@ export function discoverWorkers() {
   const root = path.join(APP_DIR, "app/api/internal")
   const out = []
   let dirs = []
-  try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && NAME_RE.test(d.name)) } catch { return out }
+  try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && NAME_RE.test(d.name) && !HIDDEN_WORKERS.has(d.name)) } catch { return out }
   for (const d of dirs) {
     let src = ""
     try { src = fs.readFileSync(path.join(root, d.name, "route.ts"), "utf8") } catch { continue }
