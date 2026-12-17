@@ -188,6 +188,30 @@ export async function tick({ sendEmail, now = new Date() }) {
   return { log: log.length ? "yedek-bildirim " + log.join(" ") : null }
 }
 
+/** Ops → Zamanlanmış görevler → Yerleşik görevler için (okuma; durumu değiştirmez). */
+export function describe(now = new Date()) {
+  const n = BE.loadNotify()
+  const state = readJson(STATE_FILE, {}) ?? {}
+  const host = "izleyici (watchdog) içinde — 15 dakikada bir tetiklenir, saati gelince bir kez gönderir"
+  const pad = (x) => String(x).padStart(2, "0")
+  const hasTo = n.configured && n.recipients.length > 0
+  const mk = (id, name, description, cfg, expr, scheduleTxt, lastDate, extra = "") => {
+    const enabled = cfg.enabled === true && hasTo
+    let next = null
+    try { next = enabled ? BE.nextRuns(BE.normalizeSchedule({ kind: "cron", expr }), now, 1).map((d) => d.toISOString())[0] ?? null : null } catch { /* geçersiz ayar: sonraki yok */ }
+    const why = !n.configured ? "bildirim ayarı kaydedilmemiş" : !hasTo ? "alıcı e-posta yok" : cfg.enabled !== true ? "kapalı" : ""
+    return {
+      id, name, description, host, schedule: scheduleTxt, expr, enabled, next,
+      last: lastDate ? { at: lastDate, outcome: "ok", note: `${lastDate} günü işlendi${extra}` } : { at: null, outcome: null, note: enabled ? "henüz gönderilmedi" : why || "—" },
+      details: [`Alıcılar: ${n.recipients.length ? n.recipients.join(", ") : "—"}`, ...(why && !enabled ? [`Neden çalışmıyor: ${why}`] : [])],
+    }
+  }
+  return [
+    mk("backup-summary-daily", "Yedek özeti e-postası — günlük", "Son 24 saatin yedek tablosunu (hangi görev, hangi hedef, başarılı mı, boyut, süre) e-postayla gönderir. «Yalnız sorun varsa» seçiliyse sorun olmayan günlerde e-posta gitmez. Ayar: Ops → Yedekleme → Bildirimler.", n.daily, `${n.daily.minute} ${n.daily.hour} * * *`, `Her gün ${pad(n.daily.hour)}:${pad(n.daily.minute)} (Danimarka saati)`, state.lastDaily ?? null, n.daily.onlyOnProblems ? " (yalnız sorun varsa e-posta gider)" : ""),
+    mk("backup-summary-weekly", "Yedek özeti e-postası — haftalık", "Son 7 günün yedek özetini e-postayla gönderir. Ayar: Ops → Yedekleme → Bildirimler.", n.weekly, `${n.weekly.minute} ${n.weekly.hour} * * ${n.weekly.weekday}`, `Her ${["", "pazartesi", "salı", "çarşamba", "perşembe", "cuma", "cumartesi", "pazar"][n.weekly.weekday]} ${pad(n.weekly.hour)}:${pad(n.weekly.minute)} (Danimarka saati)`, state.lastWeekly ?? null),
+  ]
+}
+
 // ── Elle gönderim (Ops → Bildirimler → deneme düğmeleri); durumu DEĞİŞTİRMEZ ─────
 export async function sendNow({ sendEmail, mode, now = new Date() }) {
   const n = BE.loadNotify()

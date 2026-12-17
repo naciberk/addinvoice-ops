@@ -1,0 +1,12 @@
+# Zamanlayıcı günlükleri (17 Ara 2026): runs.log ve tick.log hiç dönmüyordu (dakikada bir satır). Saklama: ~6 hafta.
+# (Yapılandırılmış çalışma kayıtları /var/lib/addinvoice-cron/runs/*.jsonl'de ayrıca 30 günde silinir — agent/cron-engine.mjs.)
+/var/log/addinvoice-cron/*.log {
+    weekly
+    rotate 6
+    maxsize 50M
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}

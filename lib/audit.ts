@@ -70,7 +70,9 @@ export function readAudit(): { entries: AuditEntry[]; chainOk: boolean; brokenAt
     .split("\n")
     .filter(Boolean)
     .map((l) => JSON.parse(l) as AuditEntry)
-  let prev = "GENESIS"
+  // Saklama süresi (agent/log-retention.mjs, 60 gün) baştaki eski kayıtları siler: kalan ilk kaydın `prev`'i yeni başlangıç çıpası sayılır.
+  // Zincirin KENDİSİ (aradaki bir kaydın silinmesi/değiştirilmesi, sondaki kayıtlar) yine denetlenir.
+  let prev = entries.length && entries[0].seq > 1 ? entries[0].prev : "GENESIS"
   for (const e of entries) {
     const { hash, ...body } = e
     const calc = crypto.createHash("sha256").update(prev + JSON.stringify(body)).digest("hex")

@@ -278,6 +278,33 @@ export async function tick({ sendEmail, loadKeys, fallbackTo, now = new Date() }
   return { log: log.length ? "ai-model " + log.join(" ") : null }
 }
 
+/** Ops → Zamanlanmış görevler → Yerleşik görevler için (okuma; durumu değiştirmez). */
+export function describe(now = new Date()) {
+  const cfg = loadCfg()
+  const state = readJson(STATE_FILE, {}) ?? {}
+  const pad = (x) => String(x).padStart(2, "0")
+  const results = Array.isArray(state.lastResults) ? state.lastResults : []
+  const bad = results.filter(isBad)
+  const warn = results.filter((r) => r.status === "limit" || r.status === "unreachable")
+  let next = null
+  try { next = cfg.enabled ? BE.nextRuns(BE.normalizeSchedule({ kind: "cron", expr: `${cfg.minute} ${cfg.hour} * * *` }), now, 1).map((d) => d.toISOString())[0] ?? null : null } catch { /* geçersiz saat */ }
+  const lastAt = state.lastCheckAt ? new Date(state.lastCheckAt).toISOString() : null
+  return [{
+    id: "ai-model-check",
+    name: "AI model kontrolü",
+    description: `System Settings'teki her AI modeli için (bilag-scanning, Luca, Digitalt Arkiv OCR) 1 jetonluk gerçek çağrı yapar; kapanmış/bozuk model bulursa aynı sınıfta yenisini önerir (hiçbir şeyi kendisi değiştirmez). Günde bir e-posta özeti (yedek özetinden 10 dk sonra) + her ${cfg.recheckHours} saatte bir sessiz kontrol; yeni sorun çıkarsa anında uyarı e-postası.`,
+    host: "izleyici (watchdog) içinde — 15 dakikada bir tetiklenir",
+    schedule: `Her gün ${pad(cfg.hour)}:${pad(cfg.minute)} özet e-postası (Danimarka saati) + her ${cfg.recheckHours} saatte sessiz kontrol`,
+    expr: `${cfg.minute} ${cfg.hour} * * *`,
+    enabled: cfg.enabled,
+    next,
+    last: lastAt
+      ? { at: lastAt, outcome: bad.length ? "fail" : warn.length ? "warn" : "ok", note: bad.length ? `${bad.length} model kapanmış/bozuk: ${bad.map((r) => r.label).join(", ")}` : warn.length ? `çalışıyor ama ${warn.length} uyarı (kota/ulaşılamadı)` : `${results.length} model çalışıyor` }
+      : { at: null, outcome: null, note: cfg.enabled ? "henüz çalışmadı" : "kapalı" },
+    details: [`Alıcılar: ${cfg.recipients.length ? cfg.recipients.join(", ") : "—"}`, ...results.map((r) => `${r.label}: ${STATUS_TXT[r.status] ?? r.status} — ${r.model}`)],
+  }]
+}
+
 /** Elle: mode = "print" (yalnız ekrana, e-posta yok) | "report" (şimdi e-posta; durumu değiştirmez). */
 export async function sendNow({ sendEmail, loadKeys, fallbackTo, mode, now = new Date() }) {
   const cfg = loadCfg()

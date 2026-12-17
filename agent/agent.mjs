@@ -17,6 +17,9 @@ import { execFile, spawn } from "node:child_process"
 import * as BE from "./backup-engine.mjs"
 import * as RE from "./restore-engine.mjs"
 import * as CE from "./cron-engine.mjs"
+import * as BN from "./backup-notify.mjs"
+import * as AIM from "./ai-model-check.mjs"
+import * as LR from "./log-retention.mjs"
 
 // ── Ortam ────────────────────────────────────────────────────────────────────
 function loadEnv(file) {
@@ -482,6 +485,7 @@ Object.assign(actions, {
   cron_overview: { min: "viewer", run: async () => CE.overview() },
   cron_history: { min: "viewer", run: async (p) => CE.history(String(p.job ?? ""), p.limit) },
   cron_health: { min: "viewer", run: async () => CE.health() },
+  cron_builtin: { min: "viewer", run: async () => { const now = new Date(); return [...BN.describe(now), ...AIM.describe(now), ...LR.describe(now)] } },
   cron_system: { min: "viewer", run: async () => CE.systemCrons().map((c) => ({ ...c, next: c.schedule ? BE.nextRuns(c.schedule, new Date(), 1).map((d) => d.toISOString()) : [] })) },
   cron_preview: { min: "viewer", run: async (p) => CE.previewSchedule(p.schedule, { excludeId: p.excludeId ? String(p.excludeId) : null }) },
   cron_suggest: { min: "viewer", run: async (p) => CE.suggestSlots({ hour: p.hour == null ? null : Number(p.hour), excludeId: p.excludeId ? String(p.excludeId) : null }) },
@@ -709,7 +713,7 @@ const server = http.createServer((req, res) => {
       if (!def || !actor || !RANK[actor.role] || typeof actor.email !== "string") { auditLine({ kind: "reject", reason: "eylem/aktör", action }); return send(400, { ok: false, error: "Geçersiz istek" }) }
       if (RANK[actor.role] < RANK[def.min]) { auditLine({ kind: "reject", reason: "rol", action, actor: actor.email, role: actor.role }); return send(403, { ok: false, error: "Rol yetersiz" }) }
 
-      const mutating = !["services", "backup_info", "health_report", "watchdog_status", "agent_audit", "jobs", "logs", "log_sources", "tuning_snapshot", "config_list", "config_read", "backup_overview", "backup_config_get", "backup_schedule_preview", "backup_archives", "backup_history", "backup_tables", "backup_setup_text", "backup_notify_get", "backup_browse", "restore_browse", "restore_list", "restore_db_summary", "cron_overview", "cron_history", "cron_health", "cron_system", "cron_preview", "cron_suggest", "cron_grid", "cron_migrate_plan"].includes(action)
+      const mutating = !["services", "backup_info", "health_report", "watchdog_status", "agent_audit", "jobs", "logs", "log_sources", "tuning_snapshot", "config_list", "config_read", "backup_overview", "backup_config_get", "backup_schedule_preview", "backup_archives", "backup_history", "backup_tables", "backup_setup_text", "backup_notify_get", "backup_browse", "restore_browse", "restore_list", "restore_db_summary", "cron_overview", "cron_history", "cron_health", "cron_builtin", "cron_system", "cron_preview", "cron_suggest", "cron_grid", "cron_migrate_plan"].includes(action)
       if (mutating || action === "logs" || action === "config_read") auditLine({ kind: "run", action, params: action === "logs" ? { source: params.source } : action === "backup_config_save" ? { bytes: JSON.stringify(params.config ?? {}).length } : action === "backup_target_create" ? { target: params.target, password: params.password ? "***" : undefined } : action === "backup_target_password" ? { target: params.target } : action.startsWith("config_") ? { key: params.key, backup: params.backup, dryRun: params.dryRun, bytes: params.content ? String(params.content).length : undefined } : params, actor: actor.email, role: actor.role })
       const data = await def.run(params, actor)
       send(200, { ok: true, data })

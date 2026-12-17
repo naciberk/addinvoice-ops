@@ -4,7 +4,7 @@ import { requireSession } from "@/lib/auth"
 import { ago, dt } from "@/lib/format"
 import { can } from "@/lib/roles"
 import { describeSchedule } from "@/lib/backup-types"
-import type { CronOverview } from "@/lib/cron-types"
+import type { BuiltinTask, CronOverview } from "@/lib/cron-types"
 import { HelpLink } from "@/components/panel/help-link"
 import { Dot, Empty, ErrorNote, PageTitle, Section, Stat, td, th } from "@/components/panel/ui"
 import { RunNowCron, SchedulerToggle, ToggleCron } from "@/components/panel/cron/buttons"
@@ -20,6 +20,9 @@ export default async function CronPage() {
   const r = await agentCall<CronOverview>("cron_overview", {}, { email: user.email, role: user.role })
   if (!r.ok) return (<><PageTitle title="Zamanlanmış görevler" /><ErrorNote msg={r.error} /></>)
   const o = r.data
+  // Yerleşik görevler (izleyici içinde çalışan yedek özeti / AI model kontrolü / log temizliği): okunamazsa sayfa yine de açılır.
+  const bi = await agentCall<BuiltinTask[]>("cron_builtin", {}, { email: user.email, role: user.role })
+  const builtin = bi.ok ? bi.data : []
   const active = o.jobs.filter((j) => j.enabled)
   const failing = o.jobs.filter((j) => j.enabled && j.state.consecutiveFailures > 0)
   const sum = o.jobs.reduce((a, j) => ({ ok: a.ok + j.stats24h.ok, fail: a.fail + j.stats24h.fail, skipped: a.skipped + j.stats24h.skipped }), { ok: 0, fail: 0, skipped: 0 })
@@ -95,6 +98,32 @@ export default async function CronPage() {
                   </tr>
                 )
               })}
+            </tbody>
+          </table>
+        )}
+      </Section>
+
+      <Section title="Yerleşik görevler" sub="Bunlar yukarıdaki worker listesinde DEĞİL: sunucudaki bağımsız izleyicinin (watchdog, 15 dakikada bir) içinde çalışır; ops uygulaması çökse de çalışırlar. Saatleri ilgili ayardan gelir (Yedekleme → Bildirimler, /etc/addinvoice-ops/ai-model-check.json).">
+        {!bi.ok ? <Empty>Yerleşik görevler okunamadı: {bi.error}</Empty> : !builtin.length ? <Empty>Yerleşik görev yok.</Empty> : (
+          <table className="w-full">
+            <thead><tr><th className={th}>Görev</th><th className={th}>Takvim</th><th className={th}>Sıradaki</th><th className={th}>Son durum</th></tr></thead>
+            <tbody>
+              {builtin.map((b) => (
+                <tr key={b.id} className={"border-t " + (b.enabled ? "" : "opacity-60")}>
+                  <td className={td}>
+                    <div className="font-medium">{b.name}</div>
+                    <div className="text-xs text-muted-foreground">{b.host}{!b.enabled && " · kapalı"}</div>
+                    <div className="text-xs text-muted-foreground mt-1 max-w-xl">{b.description}</div>
+                    {b.details.length > 0 && <details className="mt-1 text-xs text-muted-foreground"><summary className="cursor-pointer">ayrıntı</summary>{b.details.map((d, i) => <div key={i}>{d}</div>)}</details>}
+                  </td>
+                  <td className={td + " text-xs"}>{b.schedule}</td>
+                  <td className={td + " text-xs whitespace-nowrap"}>{b.enabled && b.next ? dt(b.next) : "—"}</td>
+                  <td className={td + " text-xs"}>
+                    <Dot tone={b.last.outcome === "fail" ? "bad" : b.last.outcome === "warn" ? "warn" : b.last.outcome === "ok" ? "ok" : "off"} />
+                    {b.last.at && b.last.at.length > 10 ? dt(b.last.at) + " · " : ""}{b.last.note}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         )}

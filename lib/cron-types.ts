@@ -19,3 +19,4 @@ export type DayGridData = { date: string; cells: number[]; at: Record<string, st
 export type MigrateItem = { lineNo: number; expr: string; name?: string; command?: string; method?: string; auth?: string; status: "migrate" | "duplicate" | "keep"; reason: string | null; perDay?: number }
 export type MigratePlan = { items: MigrateItem[]; migratable: number; keep: number; problems: string[]; enabled: boolean; backups: string[] }
 export type CronJobInput = { id?: string; name: string; target: string; schedule: ScheduleInput; enabled: boolean; timeoutSec: number; note: string }
+export type BuiltinTask = { id: string; name: string; description: string; host: string; schedule: string; expr: string; enabled: boolean; next: string | null; last: { at: string | null; outcome: "ok" | "warn" | "fail" | null; note: string }; details: string[] }

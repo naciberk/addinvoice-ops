@@ -430,6 +430,11 @@ async function main() {
     const r = await ai.tick({ sendEmail: (to, subject, lines, html) => sendEmail(v, to, subject, lines, html), loadKeys, fallbackTo: emailTo, now: new Date(now) })
     if (r.log) console.log(r.log)
   } catch (e) { console.error("ai-model-check hata:", String(e.message).slice(0, 200)) }
+  try { // log saklama süresi (günde bir kez 03:45'ten sonra): eski yedek/denetim/sağlık kayıtlarını siler
+    const lr = await import("./log-retention.mjs")
+    const r = lr.tick({ now: new Date(now) })
+    if (r.log) console.log(r.log)
+  } catch (e) { console.error("log-retention hata:", String(e.message).slice(0, 200)) }
   const bad = all.filter((c) => !c.ok)
   console.log(`${new Date(now).toISOString()} ok=${all.length - bad.length}/${all.length}${bad.length ? " FAIL: " + bad.map((c) => `${c.key}(${c.failCount})`).join(",") : ""}${state.lastError ? " ERR: " + state.lastError : ""}`)
 }
