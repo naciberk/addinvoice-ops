@@ -92,7 +92,6 @@ export const WORKER_INFO = {
   "fixed-asset-worker": "Anlæg (duran varlık): tamamlanmış yıllar için afskrivning (amortisman) kayıtlarını oluşturur.",
   "health-check-worker": "Gece sağlık kontrolü: her müşteriyi tek tek gezmeden bulunamayan 8 sessiz hatayı (ör. dengesiz postering) tarar.",
   "imap-import-worker": "Saatlik: kendi IMAP posta kutusunu açan müşterilerin kutularından bilag'ları çeker (anlık push değil, polling).",
-  "invoice-bilag-backfill": "Tek seferlik/bakım işi: fatura PDF'ini eksik postering'lere ekler. Zamanlanmaz; gerektiğinde elle çalıştırılır.",
   "loen-reminder-worker": "Günlük: eIndkomst/A-skat/AM-bidrag ve ATP (Samlet Betaling) son tarih hatırlatmalarını firma yöneticilerine gönderir; önce dosya/ödeme otomasyonunu çalıştırır.",
   "managed-extra-billing-worker": "Günlük: zamanı gelen yeniden denemeleri yapar; ayın ilk günlerinde önceki ayın ekstra kullanımını managed müşterilerin kartından tek çekimle alır.",
   "message-cleanup-worker": "Günlük: 90 günden eski ve «silinmesin» işaretsiz Beskeder alıcı kopyalarını siler.",
