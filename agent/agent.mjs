@@ -486,6 +486,23 @@ Object.assign(actions, {
   cron_history: { min: "viewer", run: async (p) => CE.history(String(p.job ?? ""), p.limit) },
   cron_health: { min: "viewer", run: async () => CE.health() },
   cron_builtin: { min: "viewer", run: async () => { const now = new Date(); return [...BN.describe(now), ...AIM.describe(now), ...LR.describe(now)] } },
+  cron_builtin_run: { min: "admin", run: async (p, actor) => {
+    const id = String(p.id ?? "")
+    const wd = path.join(path.dirname(new URL(import.meta.url).pathname), "watchdog.mjs")
+    const viaWatchdog = async (flag) => {
+      const r = await sh("/usr/bin/node", [wd, flag], { timeout: 180_000 })
+      let j = null
+      try { j = JSON.parse(r.stdout.trim().split("\n").pop()) } catch {}
+      if (!j) { const out = (r.stdout || "").trim(); if (out) return out.slice(-300); throw new UserError("Sonuç okunamadı: " + (r.stderr || r.stdout).slice(-200)) }
+      if (!j.ok) throw new UserError("Gönderilemedi: " + j.error)
+      return `${j.what ?? "tamam"}${j.sentTo ? " → " + j.sentTo.join(", ") : ""}`
+    }
+    if (id === "backup-summary-daily" || id === "backup-summary-weekly") return "Gönderildi: " + await viaWatchdog("--backup-notify=report")
+    if (id === "ai-model-check") return "Gönderildi: " + await viaWatchdog("--ai-check=report")
+    if (id === "log-retention") { const r = LR.runNow(); return `Log temizliği çalıştı: ${r.reduce((a, x) => a + x.removed, 0)} eski kayıt/dosya silindi` + (r.some((x) => x.error) ? " (hata: " + r.filter((x) => x.error).map((x) => x.id).join(",") + ")" : "") }
+    throw new UserError("Bilinmeyen yerleşik görev")
+  } },
+  cron_worker_once: { min: "admin", run: async (p) => { CE.spawnOnce(String(p.name ?? "")); return "Başlatıldı — sonuç birkaç saniye (uzun işlerde dakika) içinde satırda görünür." } },
   cron_system: { min: "viewer", run: async () => CE.systemCrons().map((c) => ({ ...c, next: c.schedule ? BE.nextRuns(c.schedule, new Date(), 1).map((d) => d.toISOString()) : [] })) },
   cron_preview: { min: "viewer", run: async (p) => CE.previewSchedule(p.schedule, { excludeId: p.excludeId ? String(p.excludeId) : null }) },
   cron_suggest: { min: "viewer", run: async (p) => CE.suggestSlots({ hour: p.hour == null ? null : Number(p.hour), excludeId: p.excludeId ? String(p.excludeId) : null }) },

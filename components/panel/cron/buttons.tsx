@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { dt } from "@/lib/format"
-import { deleteCronJob, loadCronHistory, runCronJob, setCronScheduler, toggleCronJob, type R } from "@/app/(panel)/cron/actions"
+import { deleteCronJob, loadCronHistory, runBuiltinTask, runCronJob, runWorkerOnce, setCronScheduler, toggleCronJob, type R } from "@/app/(panel)/cron/actions"
 import type { RunRec } from "@/lib/cron-types"
 
 function Msg({ r }: { r: R<unknown> | null }) {
@@ -23,6 +23,38 @@ export function RunNowCron({ id, name }: { id: string; name: string }) {
         if (!window.confirm(`"${name}" şimdi çalıştırılacak. Bu görev gerçek işlem yapar (e-posta, SMS, faturalama gibi). Devam edilsin mi?`)) return
         start(async () => { setR(await runCronJob(id)); setTimeout(() => router.refresh(), 5000) })
       }}>{pending ? "…" : "Şimdi çalıştır"}</Button>
+      <Msg r={r} />
+    </span>
+  )
+}
+
+/** Yerleşik görev: e-posta gönderen görevler (yedek özeti, AI kontrolü) alıcılara GERÇEK e-posta yollar; log temizliği gerçekten siler. */
+export function RunBuiltin({ id, name, sends }: { id: string; name: string; sends: boolean }) {
+  const [pending, start] = useTransition()
+  const [r, setR] = useState<R<unknown> | null>(null)
+  const router = useRouter()
+  return (
+    <span className="inline-flex flex-col items-start gap-1">
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => {
+        if (!window.confirm(`"${name}" şimdi çalıştırılacak. ${sends ? "Ayarlı alıcılara e-posta gider." : "Süresi dolan eski kayıtlar silinir."} Devam edilsin mi?`)) return
+        start(async () => { setR(await runBuiltinTask(id)); router.refresh() })
+      }}>{pending ? "çalışıyor…" : "Şimdi çalıştır"}</Button>
+      <Msg r={r} />
+    </span>
+  )
+}
+
+/** Zamanlanmamış worker'ı bir kez çalıştırır (görev oluşturmadan). Ana uygulamada GERÇEK işlem yapar. */
+export function RunOnce({ name }: { name: string }) {
+  const [pending, start] = useTransition()
+  const [r, setR] = useState<R<unknown> | null>(null)
+  const router = useRouter()
+  return (
+    <span className="inline-flex flex-col items-start gap-1">
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => {
+        if (!window.confirm(`"${name}" bir kez çalıştırılacak (zamanlama oluşturulmaz). Bu worker ana uygulamada gerçek işlem yapar. Devam edilsin mi?`)) return
+        start(async () => { setR(await runWorkerOnce(name)); setTimeout(() => router.refresh(), 6000) })
+      }}>{pending ? "…" : "Bir kez çalıştır"}</Button>
       <Msg r={r} />
     </span>
   )

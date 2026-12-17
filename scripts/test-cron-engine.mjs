@@ -213,6 +213,20 @@ fs.writeFileSync(`${process.env.ACR_STATE}/heartbeat`, new Date().toISOString())
 fs.writeFileSync(`${process.env.ACR_STATE}/state/${E.loadConfig().jobs[0].id}.json`, JSON.stringify({ consecutiveFailures: 3, lastRun: { message: "boom" } }))
 ok(E.health().some((h) => h.key.startsWith("cron:") && h.severity === "bad" && /3 kez/.test(h.message)), "3 fejl i træk giver rød advarsel")
 
+// K) Engangskørsel af uplanlagt worker (17.12.2026): ingen job oprettes, kun tilladelsesliste, resultat vises i oversigten
+{
+  const jobsBefore = JSON.stringify(E.loadConfig().jobs)
+  ok(throwsMsg(() => E.onceJob("rm-rf"), /izin listesinde yok/) && throwsMsg(() => E.onceJob("open-route"), /izin listesinde yok/), "engangskørsel: ukendt navn og worker uden autentificering afvises")
+  const before = hits.length
+  const rec = await E.runOnce("fail-worker")
+  ok(rec.outcome === "fail" && rec.status === 500 && rec.trigger === "manual" && hits.length === before + 1 && hits.at(-1).path.endsWith("/fail-worker"), "engangskørsel: kalder workeren præcis én gang og registrerer fejl", rec)
+  ok(JSON.stringify(E.loadConfig().jobs) === jobsBefore, "engangskørsel: ændrer IKKE konfigurationen (ingen job oprettet)")
+  const w = E.overview().unscheduled.find((x) => x.name === "fail-worker")
+  ok(w?.lastOnce?.outcome === "fail" && w.lastOnce.status === 500, "oversigt: uplanlagt worker viser sidste engangskørsel", w)
+  const rec2 = await E.runOnce("key-worker")
+  ok(rec2.outcome === "ok" && hits.at(-1).key === "testkey", "engangskørsel: key-worker får nøglen", rec2)
+}
+
 server.close()
 fs.rmSync(T, { recursive: true, force: true })
 console.log(fail === 0 ? "ALLE TESTS OK" : `${fail} FEJL`)

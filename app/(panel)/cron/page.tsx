@@ -7,7 +7,7 @@ import { describeSchedule } from "@/lib/backup-types"
 import type { BuiltinTask, CronOverview } from "@/lib/cron-types"
 import { HelpLink } from "@/components/panel/help-link"
 import { Dot, Empty, ErrorNote, PageTitle, Section, Stat, td, th } from "@/components/panel/ui"
-import { RunNowCron, SchedulerToggle, ToggleCron } from "@/components/panel/cron/buttons"
+import { RunBuiltin, RunNowCron, RunOnce, SchedulerToggle, ToggleCron } from "@/components/panel/cron/buttons"
 
 export const metadata = { title: "Zamanlanmış görevler" }
 export const dynamic = "force-dynamic"
@@ -106,7 +106,7 @@ export default async function CronPage() {
       <Section title="Yerleşik görevler" sub="Bunlar yukarıdaki worker listesinde DEĞİL: sunucudaki bağımsız izleyicinin (watchdog, 15 dakikada bir) içinde çalışır; ops uygulaması çökse de çalışırlar. Saatleri ilgili ayardan gelir (Yedekleme → Bildirimler, /etc/addinvoice-ops/ai-model-check.json).">
         {!bi.ok ? <Empty>Yerleşik görevler okunamadı: {bi.error}</Empty> : !builtin.length ? <Empty>Yerleşik görev yok.</Empty> : (
           <table className="w-full">
-            <thead><tr><th className={th}>Görev</th><th className={th}>Takvim</th><th className={th}>Sıradaki</th><th className={th}>Son durum</th></tr></thead>
+            <thead><tr><th className={th}>Görev</th><th className={th}>Takvim</th><th className={th}>Sıradaki</th><th className={th}>Son durum</th><th className={th}></th></tr></thead>
             <tbody>
               {builtin.map((b) => (
                 <tr key={b.id} className={"border-t " + (b.enabled ? "" : "opacity-60")}>
@@ -122,6 +122,7 @@ export default async function CronPage() {
                     <Dot tone={b.last.outcome === "fail" ? "bad" : b.last.outcome === "warn" ? "warn" : b.last.outcome === "ok" ? "ok" : "off"} />
                     {b.last.at && b.last.at.length > 10 ? dt(b.last.at) + " · " : ""}{b.last.note}
                   </td>
+                  <td className={td}>{admin && <RunBuiltin id={b.id} name={b.name} sends={b.id !== "log-retention"} />}</td>
                 </tr>
               ))}
             </tbody>
@@ -136,7 +137,10 @@ export default async function CronPage() {
               {o.unscheduled.map((w) => (
                 <tr key={w.name} className="border-t">
                   <td className={td}><div className="font-medium font-mono text-sm">{w.name}</div><div className="text-xs text-muted-foreground max-w-2xl">{w.description || "Açıklama yok."}</div></td>
-                  <td className={td}>{admin && <Link className="underline text-sm" href={`/cron/job/new?target=${w.name}`}>Zamanla</Link>}</td>
+                  <td className={td + " text-xs"}>
+                    {w.lastOnce && <div><Dot tone={w.lastOnce.outcome === "ok" ? "ok" : w.lastOnce.outcome === "fail" ? "bad" : "warn"} />son tek seferlik: {dt(w.lastOnce.ts)} · {w.lastOnce.outcome === "ok" ? "başarılı" : w.lastOnce.outcome === "fail" ? "HATA" : "atlandı"}{w.lastOnce.status ? ` · ${w.lastOnce.status}` : ""}{w.lastOnce.ms != null ? ` · ${dur(w.lastOnce.ms)}` : ""}{w.lastOnce.message && <div className="text-muted-foreground break-all max-w-sm">{w.lastOnce.message}</div>}</div>}
+                  </td>
+                  <td className={td}>{admin && <div className="flex flex-col gap-1 items-start"><RunOnce name={w.name} /><Link className="underline text-sm" href={`/cron/job/new?target=${w.name}`}>Zamanla</Link></div>}</td>
                 </tr>
               ))}
             </tbody>

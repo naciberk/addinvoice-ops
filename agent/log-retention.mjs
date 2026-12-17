@@ -124,6 +124,14 @@ export function tick({ now = new Date() } = {}) {
   return { log: `log-saklama silinen=${removed}${errors.length ? " HATA: " + errors.map((e) => `${e.id}(${e.error})`).join(",") : ""}` }
 }
 
+/** Elle çalıştırma (ops "Şimdi çalıştır"): hemen temizler, durumu günceller ama bugünkü planlı çalışmayı engellemez. */
+export function runNow({ now = new Date() } = {}) {
+  const results = run({ now })
+  const state = readJson(STATE_FILE, {}) ?? {}
+  writeJson(STATE_FILE, { ...state, lastRunAt: now.getTime(), results, errors: results.filter((r) => r.error).length })
+  return results
+}
+
 /** Ops → Zamanlanmış görevler → Yerleşik görevler için. */
 export function describe(now = new Date()) {
   const state = readJson(STATE_FILE, {}) ?? {}

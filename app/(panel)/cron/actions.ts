@@ -58,6 +58,26 @@ export async function runCronJob(id: string): Promise<R> {
   return { ok: true, data: undefined, message: r.data }
 }
 
+export async function runBuiltinTask(id: string): Promise<R> {
+  const { user, ip, actor } = await ctx("admin")
+  if (!rateLimit(`crbrun:${user.id}`, 10, 10 * 60_000).ok) return fail("Çok sık işlem.")
+  const r = await agentCall<string>("cron_builtin_run", { id }, actor, 200_000)
+  await audit({ actor: user.email, role: user.role, action: "cron.builtin.run", target: id, ip, ok: r.ok, detail: r.ok ? undefined : r.error })
+  if (!r.ok) return fail(r.error)
+  revalidatePath("/cron")
+  return { ok: true, data: undefined, message: r.data }
+}
+
+export async function runWorkerOnce(name: string): Promise<R> {
+  const { user, ip, actor } = await ctx("admin")
+  if (!rateLimit(`crwonce:${user.id}`, 10, 10 * 60_000).ok) return fail("Çok sık işlem.")
+  const r = await agentCall<string>("cron_worker_once", { name }, actor)
+  await audit({ actor: user.email, role: user.role, action: "cron.worker.once", target: name, ip, ok: r.ok, detail: r.ok ? undefined : r.error })
+  if (!r.ok) return fail(r.error)
+  revalidatePath("/cron")
+  return { ok: true, data: undefined, message: r.data }
+}
+
 export async function setCronScheduler(enabled: boolean): Promise<R> {
   const { user, ip, actor } = await ctx("admin")
   const r = await agentCall<string>("cron_scheduler", { enabled }, actor, 30_000)

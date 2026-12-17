@@ -2,7 +2,7 @@
 import type { Schedule, ScheduleInput } from "./backup-types"
 
 export type RunRec = { ts: string; job: string; trigger: "schedule" | "manual"; slot: string | null; outcome: "ok" | "fail" | "skipped"; status?: number; ms?: number; reason?: string; message?: string }
-export type WorkerInfo = { name: string; method: "GET" | "POST"; auth: "header" | "key"; description: string; curated?: boolean }
+export type WorkerInfo = { name: string; method: "GET" | "POST"; auth: "header" | "key"; description: string; curated?: boolean; lastOnce?: RunRec | null }
 export type CronJob = {
   id: string; name: string; target: string; method: string; auth: string; enabled: boolean; schedule: Schedule; timeoutSec: number; note: string; createdAt: string; importedFrom?: string
   next: string[]; lastSlot: string | null

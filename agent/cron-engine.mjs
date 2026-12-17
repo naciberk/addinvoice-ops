@@ -263,6 +263,27 @@ export async function runJob(id, { manual = false, delayMs = 0, slot = null } = 
   if (delayMs > 0) await sleep(delayMs)
   const job = loadConfig().jobs.find((j) => j.id === id)
   if (!job) throw new UserError("Görev bulunamadı: " + id)
+  return execJob(job, { manual, slot })
+}
+
+const onceId = (name) => `once-${name}`.slice(0, 48).replace(/-+$/, "")
+/** Tek seferlik çalıştırma için geçici görev (yapılandırmaya YAZILMAZ): yalnız izin listesindeki (discoverWorkers) worker'lar. */
+export function onceJob(name) {
+  const w = discoverWorkers().find((x) => x.name === String(name))
+  if (!w) throw new UserError("Bu ad izin listesinde yok (ana uygulamada kimlik doğrulamalı bir worker olmalı)")
+  return { id: onceId(w.name), name: w.name, target: w.name, method: w.method, auth: w.auth, timeoutSec: 600 }
+}
+export function spawnOnce(name) {
+  onceJob(name) // doğrula
+  ensureDir(LOG_DIR)
+  const out = fs.openSync(`${LOG_DIR}/runs.log`, "a")
+  const p = spawn(process.execPath, [SELF, "run-once", String(name)], { detached: true, stdio: ["ignore", out, out] })
+  p.unref()
+}
+export async function runOnce(name) { return execJob(onceJob(name), { manual: true, slot: null }) }
+
+async function execJob(job, { manual = false, slot = null } = {}) {
+  const id = job.id
   const base = { ts: nowIso(), job: id, trigger: manual ? "manual" : "schedule", slot: slot ?? null }
   const ttl = job.timeoutSec * 1000 + 60_000
   const rel = takeLock(`${STATE}/locks/${id}.lock`, ttl)
@@ -635,7 +656,7 @@ export function overview(now = new Date()) {
   const legacyTargets = new Set(legacy.map((c) => c.label))
   return {
     enabled: cfg.enabled, tickInstalled: tickInstalled(), heartbeat, jobs, workers,
-    unscheduled: workers.filter((w) => !scheduled.has(w.name) && !legacyTargets.has(w.name)),
+    unscheduled: workers.filter((w) => !scheduled.has(w.name) && !legacyTargets.has(w.name)).map((w) => ({ ...w, lastOnce: readJson(`${STATE}/state/${onceId(w.name)}.json`, {}).lastRun ?? null })),
     legacyLines: legacy.length, savedAt: cfg.savedAt ?? null, savedBy: cfg.savedBy ?? null,
   }
 }
@@ -667,10 +688,11 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(SELF
   try {
     if (cmd === "tick") { const r = tick(); if (r.started.length) console.log(`[${new Date().toLocaleString("sv-SE")}] başlatıldı: ${r.started.join(", ")}`) }
     else if (cmd === "run") { const r = await runJob(a, { manual: process.argv.includes("--manual"), delayMs: Number(flag("delay")) || 0, slot: flag("slot") || null }); console.log(`[${new Date().toLocaleString("sv-SE")}] ${a}: ${r.outcome}${r.status ? " " + r.status : ""}${r.ms != null ? " " + r.ms + "ms" : ""}${r.message && r.outcome !== "ok" ? " — " + r.message : ""}`) }
+    else if (cmd === "run-once") { const r = await runOnce(a); console.log(`[${new Date().toLocaleString("sv-SE")}] ${a} (tek seferlik): ${r.outcome}${r.status ? " " + r.status : ""}${r.ms != null ? " " + r.ms + "ms" : ""}${r.message && r.outcome !== "ok" ? " — " + r.message : ""}`) }
     else if (cmd === "plan") console.log(JSON.stringify(migratePlan(), null, 2))
     else if (cmd === "migrate") console.log(JSON.stringify(migrateApply(a, "cli"), null, 2))
     else if (cmd === "rollback") console.log(JSON.stringify(migrateRollback("cli"), null, 2))
     else if (cmd === "next") console.log(nextRuns(loadConfig().jobs.find((j) => j.id === a).schedule, new Date(), Number(b) || 5).map((d) => d.toLocaleString("sv-SE")).join("\n"))
-    else { console.error("Kullanım: tick | run <id> [--manual] | plan | migrate TAŞI | rollback | next <id> [n]"); process.exit(64) }
+    else { console.error("Kullanım: tick | run <id> [--manual] | run-once <worker> | plan | migrate TAŞI | rollback | next <id> [n]"); process.exit(64) }
   } catch (e) { console.error(e instanceof UserError ? e.message : e); process.exit(1) }
 }
