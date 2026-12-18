@@ -103,6 +103,7 @@ export const WORKER_INFO = {
   "peppol-usage-overage-worker": "Günlük: kendi Stripe aboneliği olan müşterilerin birikmiş e-fatura kullanımı eşiği geçince bir sonraki aboneliklerine ek ücret ekler.",
   "periodisering-worker": "Periodiseringer: zamanı gelen dönemlendirme kayıtlarını (aylık postering) oluşturur.",
   "personal-reminder-worker": "Her dakika: kullanıcıların Luca'dan istediği kişisel hatırlatmaları zamanı gelince SMS ve/veya e-posta ile gönderir.",
+  "webshop-retry-worker": "Saatlik (:26): VIES veya ECB kuru yüzünden bekleyen webshop siparişlerini yeniden dener (15 dk, 1 sa, 3 sa … en çok 7 gün); AB B2B kladdeleri otomatik muhasebeleşir.",
   "price-publish-worker": "Günlük: yayınlanan fiyat tablosunu Stripe + Ekstra priser'den yeniden üretir (Stripe'taki değişiklik web sitesinde de görünsün).",
   "rykker-worker": "Günlük: otomatik ödeme hatırlatması/rykker açan firmalarda geciken faturalar için rykker gönderir (rentelov §9b: en az 10 gün ara).",
   "scan-worker": "Her dakika: yüklenen/e-postayla gelen fişleri ve faturaları AI ile tarar ve otomatik işler (SCAN_FILE kuyruğu).",
